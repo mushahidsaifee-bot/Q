@@ -117,12 +117,16 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent !important;
 }
 
 html {
   scroll-behavior: smooth;
   font-size: 16px;
   overflow-x: clip;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body {
@@ -135,6 +139,9 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body.splash-active,
@@ -148,6 +155,10 @@ img {
   display: block;
   max-width: 100%;
   height: auto;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 a {
@@ -162,12 +173,22 @@ select {
   font-family: inherit;
 }
 
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.875em;
   background-color: rgba(198, 161, 91, 0.14);
   padding: 0.1em 0.4em;
   border-radius: 4px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
 }
 
 :focus-visible {
@@ -677,6 +698,8 @@ body.has-navigated .app-page.is-active {
   flex-shrink: 0;
   min-width: 0;
   min-height: 44px;
+  cursor: default;
+  pointer-events: none;
 }
 
 .brand-emblem {
@@ -3515,12 +3538,7 @@ button.contact-whatsapp-link {
          ===================================================================== -->
     <header id="site-header" class="site-header">
       <div class="container nav-container">
-        <a
-          href="#home"
-          class="brand-link"
-          data-page-link="home"
-          aria-label="Masjid-E-Ahle Bait Home"
-        >
+        <div class="brand-link">
           <svg
             class="brand-emblem"
             viewBox="0 0 40 40"
@@ -3544,7 +3562,7 @@ button.contact-whatsapp-link {
             />
           </svg>
           <span class="brand-name">Masjid-E-Ahle Bait</span>
-        </a>
+        </div>
 
         <!-- Desktop Page Navigation -->
         <nav class="primary-nav" aria-label="Primary Navigation">
@@ -5783,7 +5801,6 @@ function bootstrapApp() {
   initDonationAction();
   initContactForm();
   initSocialAndBackToTop();
-  initHiddenAdminAccess();
   initFirebaseSync();
   initPWA();
 }
@@ -5895,10 +5912,6 @@ function initPageRouter() {
 
   const resolvePageFromHash = () => {
     const raw = window.location.hash.replace(/^#/, "").trim().toLowerCase();
-    if (raw === "admin" || raw === "moazzin") {
-      window.location.replace("admin.html");
-      return "home";
-    }
     if (raw === "home-leadership" || raw === "leadership") {
       return "home";
     }
@@ -7727,67 +7740,6 @@ function initSocialAndBackToTop() {
   }
 }
 
-function initHiddenAdminAccess() {
-  const openAdminPortal = () => {
-    window.location.assign("admin.html");
-  };
-
-  // Discreet gesture on header brand logo: 5 rapid taps OR 2-second hold
-  const brandLink = document.querySelector("#site-header .brand-link");
-  if (brandLink) {
-    let tapCount = 0;
-    let tapResetTimer = null;
-    let holdTimer = null;
-    let holdTriggered = false;
-
-    const clearHold = () => {
-      if (holdTimer) {
-        window.clearTimeout(holdTimer);
-        holdTimer = null;
-      }
-    };
-
-    brandLink.addEventListener("pointerdown", () => {
-      holdTriggered = false;
-      clearHold();
-      holdTimer = window.setTimeout(() => {
-        holdTriggered = true;
-        openAdminPortal();
-      }, 2000);
-    });
-    brandLink.addEventListener("pointerup", clearHold);
-    brandLink.addEventListener("pointercancel", clearHold);
-    brandLink.addEventListener("pointerleave", clearHold);
-
-    brandLink.addEventListener("click", (event) => {
-      if (holdTriggered) {
-        event.preventDefault();
-        holdTriggered = false;
-        return;
-      }
-      tapCount += 1;
-      if (tapResetTimer) window.clearTimeout(tapResetTimer);
-      if (tapCount >= 5) {
-        event.preventDefault();
-        tapCount = 0;
-        openAdminPortal();
-        return;
-      }
-      tapResetTimer = window.setTimeout(() => {
-        tapCount = 0;
-      }, 2400);
-    });
-  }
-
-  // Keyboard shortcut: Ctrl+Shift+A or Cmd+Shift+A
-  document.addEventListener("keydown", (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "a") {
-      event.preventDefault();
-      openAdminPortal();
-    }
-  });
-}
-
 /* --------------------------------------------------------------------------
    9. PROGRESSIVE WEB APP: SERVICE WORKER, INSTALL PROMPT & OFFLINE BANNER
    -------------------------------------------------------------------------- */
@@ -7902,6 +7854,25 @@ if (document.readyState === "loading") {
 } else {
   bootstrapApp();
 }
+
+document.addEventListener(
+  "contextmenu",
+  (event) => {
+    event.preventDefault();
+  },
+  { capture: true }
+);
+
+document.addEventListener(
+  "selectstart",
+  (event) => {
+    const target = event.target;
+    if (!target || (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA")) {
+      event.preventDefault();
+    }
+  },
+  { capture: true }
+);
 
     </script>
   </body>

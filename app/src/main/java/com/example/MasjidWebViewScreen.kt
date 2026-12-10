@@ -20,6 +20,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
+import android.view.ActionMode
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -48,14 +49,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -88,6 +92,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -154,6 +159,8 @@ fun MasjidWebViewScreen(modifier: Modifier = Modifier) {
       }
     }
   }
+
+  WebViewImeAdjuster(webView = webViewRef)
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
@@ -276,12 +283,22 @@ fun MasjidWebViewScreen(modifier: Modifier = Modifier) {
           .background(Ivory)
     )
 
-    Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(
+      modifier =
+        Modifier.fillMaxSize()
+          .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+    ) {
       key(webViewGeneration) {
         AndroidView(
           modifier = Modifier.fillMaxSize().testTag("masjid_webview"),
           factory = { ctx ->
-            WebView(ctx).apply {
+            object : WebView(ctx) {
+              override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =
+                null
+
+              @Suppress("OVERRIDE_DEPRECATION")
+              override fun startActionMode(callback: ActionMode.Callback?): ActionMode? = null
+            }.apply {
               layoutParams =
                 ViewGroup.LayoutParams(
                   ViewGroup.LayoutParams.MATCH_PARENT,
@@ -291,8 +308,12 @@ fun MasjidWebViewScreen(modifier: Modifier = Modifier) {
               overScrollMode = View.OVER_SCROLL_NEVER
               isVerticalScrollBarEnabled = false
               isHorizontalScrollBarEnabled = false
+              isLongClickable = false
+              isHapticFeedbackEnabled = false
+              setOnLongClickListener { true }
               if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+                defaultFocusHighlightEnabled = false
               }
 
             settings.apply {
@@ -601,6 +622,39 @@ fun MasjidWebViewScreen(modifier: Modifier = Modifier) {
   }
 }
 
+@Composable
+private fun WebViewImeAdjuster(webView: WebView?) {
+  val density = LocalDensity.current
+  val imeBottomPx = WindowInsets.ime.getBottom(density)
+  val navBottomPx = WindowInsets.navigationBars.getBottom(density)
+
+  LaunchedEffect(webView, imeBottomPx) {
+    val view = webView ?: return@LaunchedEffect
+    if (imeBottomPx == 0) {
+      view.evaluateJavascript(
+        "(function(){ var m = document.querySelector('.app-main'); if (m) m.style.paddingBottom = ''; })();",
+        null,
+      )
+    } else {
+      kotlinx.coroutines.delay(90)
+      val extraDp = ((imeBottomPx - navBottomPx).coerceAtLeast(0) / density.density).toInt()
+      view.evaluateJavascript(
+        """
+        (function(){
+          var m = document.querySelector('.app-main');
+          if (m) m.style.paddingBottom = '${extraDp + 24}px';
+          var el = document.activeElement;
+          if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+            el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          }
+        })();
+        """.trimIndent(),
+        null,
+      )
+    }
+  }
+}
+
 private fun attachWhatsAppImageShareHook(webView: WebView) {
   val script =
     """
@@ -760,8 +814,8 @@ private fun attachMasjidDataObservers(webView: WebView) {
         if (prayerGrid) obs.observe(prayerGrid, { childList: true, subtree: true, characterData: true });
         var leaderGrid = document.querySelector('[data-leadership-grid], #leadership-grid');
         if (leaderGrid) obs.observe(leaderGrid, { childList: true, subtree: true, characterData: true });
-        var contactPage = document.querySelector('[data-page="contact"]');
-        if (contactPage) obs.observe(contactPage, { childList: true, subtree: true, characterData: true });
+        var contactInfo = document.querySelector('.contact-details-list');
+        if (contactInfo) obs.observe(contactInfo, { childList: true, subtree: true, characterData: true });
       }
       scheduleAllSync();
     })();
