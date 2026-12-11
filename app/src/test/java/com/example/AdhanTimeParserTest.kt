@@ -5,8 +5,10 @@ import com.example.adhan.data.AdhanTimeParser
 import com.example.adhan.data.PrayerEntity
 import java.util.Calendar
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdhanTimeParserTest {
@@ -148,5 +150,62 @@ class AdhanTimeParserTest {
 
     assertEquals(fajrTriggerMillis + 24 * 60 * 60 * 1000L, nextFajr)
     assertEquals(fajrTriggerMillis + 60_000L, nextDhuhr)
+  }
+
+  @Test
+  fun onlySixAllowedPrayersScheduleAndPlayAdhan() {
+    val thursdayMorning =
+      Calendar.getInstance().apply {
+        set(2026, Calendar.DECEMBER, 3, 4, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+      }
+
+    val allowedPrayers =
+      listOf(
+        PrayerEntity("fajr", "Fajr", "", "daily", "05:15 AM", sortOrder = 1, updatedAtMillis = 0L),
+        PrayerEntity("duhar_card", "Duhar", "", "daily", "01:15 PM", sortOrder = 2, updatedAtMillis = 0L),
+        PrayerEntity("asr", "Asr", "", "daily", "04:30 PM", sortOrder = 3, updatedAtMillis = 0L),
+        PrayerEntity("magrib_card", "Magrib", "", "daily", "06:05 PM", sortOrder = 4, updatedAtMillis = 0L),
+        PrayerEntity("isha", "Isha", "", "daily", "08:00 PM", sortOrder = 5, updatedAtMillis = 0L),
+        PrayerEntity("jumha_card", "Jumha", "", "daily", "01:30 PM", sortOrder = 6, updatedAtMillis = 0L),
+      )
+
+    for (prayer in allowedPrayers) {
+      assertTrue(
+        "Expected ${prayer.name} to be allowed",
+        AdhanAudioResolver.isAllowedAdhanPrayer(prayer.id, prayer.name, prayer.category),
+      )
+      assertNotNull(
+        "Expected ${prayer.name} to schedule a trigger",
+        AdhanTimeParser.nextTriggerMillis(prayer, thursdayMorning.timeInMillis),
+      )
+    }
+
+    // Jummah must still schedule only on Friday even if marked under daily category
+    val jumhaTrigger =
+      AdhanTimeParser.nextTriggerMillis(allowedPrayers.last(), thursdayMorning.timeInMillis)!!
+    val jumhaCal = Calendar.getInstance().apply { timeInMillis = jumhaTrigger }
+    assertEquals(Calendar.FRIDAY, jumhaCal.get(Calendar.DAY_OF_WEEK))
+
+    val disallowedPrayers =
+      listOf(
+        PrayerEntity("tahajjud", "Tahajjud", "", "daily", "03:30 AM", sortOrder = 7, updatedAtMillis = 0L),
+        PrayerEntity("ishraq", "Ishraq", "", "daily", "06:45 AM", sortOrder = 8, updatedAtMillis = 0L),
+        PrayerEntity("chasht", "Chasht", "", "daily", "09:30 AM", sortOrder = 9, updatedAtMillis = 0L),
+        PrayerEntity("taraweeh", "Taraweeh", "", "daily", "09:00 PM", sortOrder = 10, updatedAtMillis = 0L),
+        PrayerEntity("eid_ul_fitr", "Eid-ul-Fitr", "", "eid", "07:30 AM", sortOrder = 11, updatedAtMillis = 0L),
+        PrayerEntity("special_bayan", "Fajr Special Bayan", "", "special", "06:00 AM", sortOrder = 12, updatedAtMillis = 0L),
+      )
+
+    for (prayer in disallowedPrayers) {
+      assertFalse(
+        "Expected ${prayer.name} to be disallowed",
+        AdhanAudioResolver.isAllowedAdhanPrayer(prayer.id, prayer.name, prayer.category),
+      )
+      assertNull(
+        "Expected ${prayer.name} NOT to schedule a trigger",
+        AdhanTimeParser.nextTriggerMillis(prayer, thursdayMorning.timeInMillis),
+      )
+    }
   }
 }

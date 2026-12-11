@@ -1,5 +1,6 @@
 package com.example.adhan.data
 
+import com.example.adhan.AdhanAudioResolver
 import java.util.Calendar
 import java.util.Locale
 
@@ -68,12 +69,15 @@ object AdhanTimeParser {
       val key = "${prayerId.trim()} ${prayerName.trim()}".lowercase(Locale.ROOT)
       val shouldInferPm =
         when {
-          key.contains("fajr") || key.contains("fajar") || key.contains("subh") -> false
-          key.contains("dhuhr") || key.contains("zuhr") || key.contains("zohar") ||
-            key.contains("jummah") || key.contains("jumma") -> hours in 1..6
-          key.contains("asr") -> hours in 1..8
-          key.contains("maghrib") -> hours in 1..9
-          key.contains("isha") -> hours in 1..11
+          key.contains("fajr") || key.contains("fajar") || key.contains("fajir") ||
+            key.contains("subh") -> false
+          key.contains("dhuhr") || key.contains("duhar") || key.contains("duhr") ||
+            key.contains("zuhr") || key.contains("zohar") || key.contains("zuhar") ||
+            key.contains("jummah") || key.contains("jumma") || key.contains("jumah") ||
+            key.contains("jumha") || key.contains("juma") -> hours in 1..6
+          key.contains("asr") || key.contains("asar") -> hours in 1..8
+          key.contains("maghrib") || key.contains("magrib") -> hours in 1..9
+          key.contains("isha") || key.contains("esha") -> hours in 1..11
           else -> false
         }
       if (shouldInferPm) {
@@ -106,10 +110,10 @@ object AdhanTimeParser {
     firedPrayerId: String? = null,
     firedTriggerMillis: Long = 0L,
   ): Long? {
-    val category = prayer.category.trim().lowercase(Locale.ROOT)
-    val isDaily = category.isEmpty() || category == "daily"
-    val isJummah = category == "jummah" || category == "jumma"
-    if (!isDaily && !isJummah) return null
+    if (!AdhanAudioResolver.isAllowedAdhanPrayer(prayer.id, prayer.name, prayer.category)) {
+      return null
+    }
+    val isJummah = AdhanAudioResolver.isJummahPrayer(prayer.id, prayer.name, prayer.category)
 
     val effectiveNowMillis =
       scheduleReferenceMillis(

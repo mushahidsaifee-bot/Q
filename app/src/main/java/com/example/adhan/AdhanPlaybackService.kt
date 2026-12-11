@@ -68,7 +68,15 @@ class AdhanPlaybackService : Service() {
 
     val prayerId = intent?.getStringExtra(EXTRA_PRAYER_ID).orEmpty()
     val prayerName = intent?.getStringExtra(EXTRA_PRAYER_NAME).orEmpty().ifBlank { "Prayer" }
+    val prayerCategory = intent?.getStringExtra(EXTRA_PRAYER_CATEGORY).orEmpty()
     val adhanTime = intent?.getStringExtra(EXTRA_ADHAN_TIME).orEmpty()
+
+    if (!AdhanAudioResolver.isAllowedAdhanPrayer(prayerId, prayerName, prayerCategory)) {
+      Log.d(TAG, "Skipping playback for non-allowlisted prayer: $prayerName ($prayerId)")
+      AdhanAlarmReceiver.releaseHandoffWakeLock()
+      stopSelf()
+      return START_NOT_STICKY
+    }
 
     val notification = buildNotification(prayerName, adhanTime)
     try {
@@ -280,6 +288,7 @@ class AdhanPlaybackService : Service() {
     const val ACTION_STOP = "com.example.adhan.ACTION_STOP"
     const val EXTRA_PRAYER_ID = "extra_prayer_id"
     const val EXTRA_PRAYER_NAME = "extra_prayer_name"
+    const val EXTRA_PRAYER_CATEGORY = "extra_prayer_category"
     const val EXTRA_ADHAN_TIME = "extra_adhan_time"
 
     private val _playbackState = MutableStateFlow(AdhanPlaybackState())

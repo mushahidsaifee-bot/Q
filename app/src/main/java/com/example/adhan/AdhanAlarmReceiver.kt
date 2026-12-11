@@ -29,8 +29,23 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
 
     val prayerId = intent.getStringExtra(EXTRA_PRAYER_ID).orEmpty()
     val prayerName = intent.getStringExtra(EXTRA_PRAYER_NAME).orEmpty().ifBlank { "Prayer" }
+    val prayerCategory = intent.getStringExtra(EXTRA_PRAYER_CATEGORY).orEmpty()
     val adhanTime = intent.getStringExtra(EXTRA_ADHAN_TIME).orEmpty()
     val triggerMillis = intent.getLongExtra(EXTRA_TRIGGER_MILLIS, System.currentTimeMillis())
+
+    if (!AdhanAudioResolver.isAllowedAdhanPrayer(prayerId, prayerName, prayerCategory)) {
+      Log.d(TAG, "Ignoring non-allowlisted prayer alarm: $prayerName ($prayerId, $prayerCategory)")
+      val pendingResult = goAsync()
+      CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        try {
+          PrayerScheduleRepository(context.applicationContext)
+            .rescheduleFromOfflineCache(nowMillis = System.currentTimeMillis())
+        } finally {
+          pendingResult.finish()
+        }
+      }
+      return
+    }
 
     Log.d(TAG, "Alarm received for $prayerName ($adhanTime)")
 
@@ -41,6 +56,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         action = AdhanPlaybackService.ACTION_PLAY
         putExtra(AdhanPlaybackService.EXTRA_PRAYER_ID, prayerId)
         putExtra(AdhanPlaybackService.EXTRA_PRAYER_NAME, prayerName)
+        putExtra(AdhanPlaybackService.EXTRA_PRAYER_CATEGORY, prayerCategory)
         putExtra(AdhanPlaybackService.EXTRA_ADHAN_TIME, adhanTime)
       }
 
